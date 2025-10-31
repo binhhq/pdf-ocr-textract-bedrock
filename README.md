@@ -137,6 +137,13 @@ src/main/java/com/example/
 - **Region optimization**: Different regions for cost vs. feature availability
 - **Error handling**: Comprehensive logging and structured error responses
 
+## Documentation
+
+- **[API Documentation](API_DOCUMENTATION.md)**: Complete API reference and usage examples
+- **[Architecture Guide](ARCHITECTURE.md)**: System design and component interactions
+- **[Deployment Guide](DEPLOYMENT.md)**: Production deployment and configuration
+- **[Development Guide](DEVELOPMENT.md)**: Local setup and development workflow
+
 ## Next Steps
 
 - Add document format validation

@@ -2,6 +2,7 @@ package com.example.controller;
 
 import com.example.service.TextractService;
 import com.example.service.BedrockService;
+import com.example.service.TokenUsageService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,9 @@ public class PdfController {
     
     @Autowired
     private BedrockService bedrockService;
+    
+    @Autowired
+    private TokenUsageService tokenUsageService;
     
     private final ObjectMapper objectMapper = new ObjectMapper();
     
@@ -100,5 +104,67 @@ public class PdfController {
             return ResponseEntity.internalServerError()
                 .body(Map.of("error", "Error processing PDF: " + e.getMessage(), "success", false));
         }
+    }
+    
+    @PostMapping("/extract-appointment-info")
+    public ResponseEntity<Map<String, Object>> extractAppointmentInfo(@RequestParam("file") MultipartFile file) {
+        logger.info("Starting appointment/dismissal extraction for file: {}", file.getOriginalFilename());
+        
+        try {
+            if (file.isEmpty()) {
+                logger.warn("Empty file uploaded");
+                return ResponseEntity.badRequest().body(Map.of("error", "File is empty"));
+            }
+            
+            logger.info("Processing PDF with AWS Textract (tables + text)...");
+            String extractedText = textractService.extractTablesAndText(file.getBytes());
+            logger.info("Textract processing completed. Extracted {} characters", extractedText.length());
+            
+            logger.info("Analyzing appointment/dismissal info with Bedrock...");
+            String appointmentInfoJson = bedrockService.extractAppointmentInfo(extractedText);
+            logger.info("Bedrock analysis completed. Raw response: {}", appointmentInfoJson);
+            
+            logger.info("Cleaning JSON response...");
+            String cleanJson = appointmentInfoJson.trim();
+            if (cleanJson.startsWith("```json")) {
+                cleanJson = cleanJson.substring(7);
+            }
+            if (cleanJson.startsWith("```")) {
+                cleanJson = cleanJson.substring(3);
+            }
+            if (cleanJson.endsWith("```")) {
+                cleanJson = cleanJson.substring(0, cleanJson.length() - 3);
+            }
+            cleanJson = cleanJson.trim();
+            
+            logger.info("Parsing JSON response...");
+            Map<String, Object> appointmentInfo = objectMapper.readValue(cleanJson, Map.class);
+            logger.info("Successfully parsed {} fields: {}", appointmentInfo.size(), appointmentInfo.keySet());
+            
+            logger.info("Appointment/dismissal extraction completed successfully");
+            return ResponseEntity.ok(Map.of(
+                "data", appointmentInfo,
+                "fullText", extractedText,
+                "success", true
+            ));
+            
+        } catch (Exception e) {
+            logger.error("Error processing PDF: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError()
+                .body(Map.of("error", "Error processing PDF: " + e.getMessage(), "success", false));
+        }
+    }
+    
+    @GetMapping("/token-usage/{sessionId}")
+    public ResponseEntity<Map<String, Object>> getTokenUsage(@PathVariable String sessionId) {
+        TokenUsageService.TokenUsage usage = tokenUsageService.getSessionUsage(sessionId);
+        return ResponseEntity.ok(Map.of(
+            "sessionId", sessionId,
+            "inputTokens", usage.getInputTokens(),
+            "outputTokens", usage.getOutputTokens(),
+            "totalTokens", usage.getTotalTokens(),
+            "estimatedCost", usage.getEstimatedCost(),
+            "success", true
+        ));
     }
 }
